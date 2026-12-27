@@ -15,13 +15,16 @@ pub enum ParseValue<'a> {
     LengthDelimited(&'a [u8]),
 }
 
+const EMPTY: &[u8] = &[];
+
+/// A value that is not length-delimited dereferences to an empty buffer.
 impl<'a> Deref for ParseValue<'a> {
     type Target = &'a [u8];
 
     fn deref(&self) -> &Self::Target {
         match self {
             ParseValue::LengthDelimited(data) => data,
-            _ => panic!("Expected length-delimited data"),
+            _ => &EMPTY,
         }
     }
 }
@@ -77,14 +80,11 @@ impl<'a> From<ParseValue<'a>> for i64 {
 }
 
 impl<'a> ParseValue<'a> {
+    /// The buffer of a length-delimited value, or an empty one for any other value.
     pub fn get_data(self) -> &'a [u8] {
         match self {
             ParseValue::LengthDelimited(data) => data,
-            _ =>
-            // TODO: Option?
-            {
-                panic!("Expected length-delimited data")
-            }
+            _ => EMPTY,
         }
     }
     pub fn packed_varints<T>(self) -> PackedIter<'a, PackedVarint, T> {
@@ -135,14 +135,24 @@ fn parse_value64_value<'a>(data: &'a [u8]) -> ParseResult<(ParseValue<'a>, &'a [
 }
 
 /// Used by packed::PackedVarint to avoid the detour over distinguishing between ParseValue members
-pub fn parse_varint(mut data: &[u8]) -> ParseResult<(Varint, &[u8])> {
+#[inline]
+pub fn parse_varint(data: &[u8]) -> ParseResult<(Varint, &[u8])> {
+    match data.split_first() {
+        Some((&byte, rest)) if byte < 0x80 => Ok((Varint { value: byte as u64 }, rest)),
+        _ => parse_varint_slow(data),
+    }
+}
+
+fn parse_varint_slow(mut data: &[u8]) -> ParseResult<(Varint, &[u8])> {
     let mut shift = 0;
     let mut value = 0;
-    while !data.is_empty() {
-        let byte = data[0];
+    while let Some((&byte, rest)) = data.split_first() {
+        if shift > 63 {
+            return Err(ParseError::Unexpected);
+        }
         value |= ((byte & 0x7f) as u64) << shift;
         shift += 7;
-        data = &data[1..];
+        data = rest;
         if byte & 0x80 == 0 {
             return Ok((Varint { value }, data));
         }
@@ -150,41 +160,28 @@ pub fn parse_varint(mut data: &[u8]) -> ParseResult<(Varint, &[u8])> {
     Err(ParseError::NotEnoughData)
 }
 
+#[inline]
 fn parse_varint_value<'a>(data: &'a [u8]) -> ParseResult<(ParseValue<'a>, &'a [u8])> {
     parse_varint(data).map(|(varint, rest)| (ParseValue::Varint(varint), rest))
 }
 
+#[inline]
 fn parse_length_delimited_value<'a>(data: &'a [u8]) -> ParseResult<(ParseValue<'a>, &'a [u8])> {
     match parse_varint_value(data) {
         Ok((ParseValue::Varint(len), data)) => {
             let len: u64 = From::from(len);
             let len = len as usize;
-            Ok((ParseValue::LengthDelimited(&data[0..len]), &data[len..]))
+            if len > data.len() {
+                return Err(ParseError::NotEnoughData);
+            }
+            let (value, rest) = data.split_at(len);
+            Ok((ParseValue::LengthDelimited(value), rest))
         }
         condition => condition,
     }
 }
 
-fn parse_deprecated_value<'a>(_: &'a [u8]) -> ParseResult<(ParseValue<'a>, &'a [u8])> {
-    Err(ParseError::DeprecatedType)
-}
-
-fn parse_invalid_type<'a>(_: &'a [u8]) -> ParseResult<(ParseValue<'a>, &'a [u8])> {
-    Err(ParseError::InvalidType)
-}
-
-type MessageAction = dyn Fn(&[u8]) -> Result<(ParseValue, &[u8]), ParseError>;
-const MSG_ACTIONS: [&MessageAction; 8] = [
-    &parse_varint_value,
-    &parse_value64_value,
-    &parse_length_delimited_value,
-    &parse_deprecated_value,
-    &parse_deprecated_value,
-    &parse_value32_value,
-    &parse_invalid_type,
-    &parse_invalid_type,
-];
-
+#[inline]
 pub fn parse_field<'a>(data: &'a [u8]) -> ParseResult<(Field<'a>, &'a [u8])> {
     let (key, data) = match parse_varint_value(data) {
         Ok((ParseValue::Varint(key), data)) => {
@@ -198,17 +195,21 @@ pub fn parse_field<'a>(data: &'a [u8]) -> ParseResult<(Field<'a>, &'a [u8])> {
     let msg_tag = (key >> 3) as u32;
     let msg_type = key & 7;
 
-    let msg_action = MSG_ACTIONS[msg_type as usize];
-    match msg_action(data) {
-        Ok((value, data)) => Ok((
-            Field {
-                tag: msg_tag,
-                value,
-            },
-            data,
-        )),
-        Err(e) => Err(e),
-    }
+    let (value, data) = match msg_type {
+        0 => parse_varint_value(data)?,
+        1 => parse_value64_value(data)?,
+        2 => parse_length_delimited_value(data)?,
+        3 | 4 => return Err(ParseError::DeprecatedType),
+        5 => parse_value32_value(data)?,
+        _ => return Err(ParseError::InvalidType),
+    };
+    Ok((
+        Field {
+            tag: msg_tag,
+            value,
+        },
+        data,
+    ))
 }
 
 #[cfg(test)]
@@ -353,19 +354,40 @@ mod tests {
 
     #[test]
     fn deprecated_value() {
-        let data = [1];
-        assert_eq!(
-            super::parse_deprecated_value(&data),
-            Err(ParseError::DeprecatedType)
-        );
+        // field 1 with wire types 3 and 4 (groups)
+        assert_eq!(parse_field(&[0x0b, 1]), Err(ParseError::DeprecatedType));
+        assert_eq!(parse_field(&[0x0c, 1]), Err(ParseError::DeprecatedType));
     }
 
     #[test]
     fn invalid_type() {
-        let data = [1];
+        // field 1 with wire types 6 and 7
+        assert_eq!(parse_field(&[0x0e, 1]), Err(ParseError::InvalidType));
+        assert_eq!(parse_field(&[0x0f, 1]), Err(ParseError::InvalidType));
+    }
+
+    #[test]
+    fn truncated_length_delimited() {
+        // announces 7 bytes, has 2
         assert_eq!(
-            super::parse_invalid_type(&data),
-            Err(ParseError::InvalidType)
+            parse_field(&[0x12, 0x07, 0x74, 0x65]),
+            Err(ParseError::NotEnoughData)
         );
+    }
+
+    #[test]
+    fn overlong_varint() {
+        assert_eq!(parse_varint(&[0xff; 11]), Err(ParseError::Unexpected));
+        assert_eq!(
+            parse_varint(&[0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0x01]),
+            Ok((Varint { value: u64::MAX }, &[][..]))
+        );
+    }
+
+    #[test]
+    fn data_of_a_value_that_is_not_length_delimited() {
+        let (field, _) = parse_field(&[0x08, 0x96, 0x01]).unwrap();
+        assert!(field.value.is_empty());
+        assert!(field.value.get_data().is_empty());
     }
 }

@@ -25,10 +25,7 @@ impl<'a> MessageIter<'a> {
 /// Recursive for LengthDelimited
 impl<'a> From<ParseValue<'a>> for MessageIter<'a> {
     fn from(value: ParseValue<'a>) -> MessageIter<'a> {
-        match value {
-            ParseValue::LengthDelimited(data) => MessageIter::new(data),
-            _ => panic!("Expected buffer to parse"),
-        }
+        MessageIter::new(value.get_data())
     }
 }
 
