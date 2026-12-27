@@ -54,13 +54,10 @@ impl<'a, T: 'a + From<ParseValue<'a>>> Iterator for ByTag<'a, T> {
     type Item = T;
 
     fn next(&mut self) -> Option<Self::Item> {
-        self.inner.next().and_then(|msg| {
-            if msg.tag == self.tag {
-                Some(From::from(msg.value))
-            } else {
-                self.next()
-            }
-        })
+        let tag = self.tag;
+        self.inner
+            .find(|msg| msg.tag == tag)
+            .map(|msg| From::from(msg.value))
     }
 }
 
@@ -104,5 +101,14 @@ mod tests {
         let c = iter.tag::<MessageIter>(3).nth(0).unwrap();
         let a = c.tag::<u32>(1).nth(0);
         assert_eq!(Some(150u32), a);
+    }
+
+    #[test]
+    fn by_tag_skips_many_fields() {
+        // a recursion per skipped field would overflow the stack
+        let mut data = [0x08, 0x01].repeat(1_000_000);
+        data.extend([0x10, 0x02]);
+        let r: Vec<u32> = MessageIter::new(&data).tag(2).collect();
+        assert_eq!(vec![2u32], r);
     }
 }
