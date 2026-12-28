@@ -17,6 +17,7 @@ pub struct PackedVarint;
 impl<'a> Packed<'a> for PackedVarint {
     type Item = Varint;
 
+    #[inline]
     fn parse(data: &'a [u8]) -> ParseResult<(Varint, &'a [u8])> {
         parse_varint(data)
     }
@@ -28,6 +29,7 @@ pub struct PackedValue32;
 impl<'a> Packed<'a> for PackedValue32 {
     type Item = Value32<'a>;
 
+    #[inline]
     fn parse(data: &'a [u8]) -> ParseResult<(Value32<'a>, &'a [u8])> {
         parse_value32(data)
     }
@@ -39,6 +41,7 @@ pub struct PackedValue64;
 impl<'a> Packed<'a> for PackedValue64 {
     type Item = Value64<'a>;
 
+    #[inline]
     fn parse(data: &'a [u8]) -> ParseResult<(Value64<'a>, &'a [u8])> {
         parse_value64(data)
     }
@@ -52,6 +55,7 @@ pub struct PackedIter<'a, P, T> {
 }
 
 impl<'a, P, T> PackedIter<'a, P, T> {
+    #[inline]
     pub fn new(data: &'a [u8]) -> Self {
         PackedIter {
             data,
@@ -62,6 +66,7 @@ impl<'a, P, T> PackedIter<'a, P, T> {
 }
 
 impl<'a, P, T> From<ParseValue<'a>> for PackedIter<'a, P, T> {
+    #[inline]
     fn from(parse_value: ParseValue<'a>) -> Self {
         Self::new(parse_value.get_data())
     }
@@ -72,6 +77,7 @@ impl<'a, P, T> From<ParseValue<'a>> for PackedIter<'a, P, T> {
 impl<'a, P: Packed<'a>, T: From<<P as Packed<'a>>::Item>> Iterator for PackedIter<'a, P, T> {
     type Item = T;
 
+    #[inline]
     fn next(&mut self) -> Option<Self::Item> {
         if self.data.is_empty() {
             return None;

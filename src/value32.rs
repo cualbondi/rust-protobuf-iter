@@ -5,24 +5,28 @@ pub struct Value32<'a> {
 }
 
 impl<'a> From<Value32<'a>> for u32 {
+    #[inline]
     fn from(value32: Value32<'a>) -> u32 {
         u32::from_le_bytes(value32.data.try_into().unwrap())
     }
 }
 
 impl<'a> From<Value32<'a>> for i32 {
+    #[inline]
     fn from(value32: Value32<'a>) -> i32 {
         i32::from_le_bytes(value32.data.try_into().unwrap())
     }
 }
 
 impl<'a> From<Value32<'a>> for u64 {
+    #[inline]
     fn from(value32: Value32<'a>) -> u64 {
         u32::from_le_bytes(value32.data.try_into().unwrap()) as u64
     }
 }
 
 impl<'a> From<Value32<'a>> for i64 {
+    #[inline]
     fn from(value32: Value32<'a>) -> i64 {
         i32::from_le_bytes(value32.data.try_into().unwrap()) as i64
     }
