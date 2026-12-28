@@ -9,6 +9,7 @@ pub struct MessageIter<'a> {
 }
 
 impl<'a> MessageIter<'a> {
+    #[inline]
     pub fn new(data: &'a [u8]) -> Self {
         MessageIter { data }
     }
@@ -24,6 +25,7 @@ impl<'a> MessageIter<'a> {
 
 /// Recursive for LengthDelimited
 impl<'a> From<ParseValue<'a>> for MessageIter<'a> {
+    #[inline]
     fn from(value: ParseValue<'a>) -> MessageIter<'a> {
         MessageIter::new(value.get_data())
     }
@@ -32,6 +34,7 @@ impl<'a> From<ParseValue<'a>> for MessageIter<'a> {
 impl<'a> Iterator for MessageIter<'a> {
     type Item = Field<'a>;
 
+    #[inline]
     fn next(&mut self) -> Option<Self::Item> {
         parse_field(self.data)
             .map(|(field, rest)| {
@@ -53,6 +56,7 @@ pub struct ByTag<'a, T: 'a + From<ParseValue<'a>>> {
 impl<'a, T: 'a + From<ParseValue<'a>>> Iterator for ByTag<'a, T> {
     type Item = T;
 
+    #[inline]
     fn next(&mut self) -> Option<Self::Item> {
         let tag = self.tag;
         self.inner

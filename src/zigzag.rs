@@ -4,6 +4,7 @@ pub trait ZigZag<T> {
 }
 
 impl ZigZag<i32> for u32 {
+    #[inline]
     fn zigzag(&self) -> i32 {
         let n = *self;
         (n >> 1) as i32 ^ -((n & 1) as i32)
@@ -11,6 +12,7 @@ impl ZigZag<i32> for u32 {
 }
 
 impl ZigZag<u32> for i32 {
+    #[inline]
     fn zigzag(&self) -> u32 {
         let n = *self;
         ((n << 1) ^ (n >> 31)) as u32
@@ -43,6 +45,7 @@ mod tests32 {
 }
 
 impl ZigZag<i64> for u64 {
+    #[inline]
     fn zigzag(&self) -> i64 {
         let n = *self;
         ((n >> 1) as i64) ^ (-((n & 1) as i64))
@@ -50,6 +53,7 @@ impl ZigZag<i64> for u64 {
 }
 
 impl ZigZag<u64> for i64 {
+    #[inline]
     fn zigzag(&self) -> u64 {
         let n = *self;
         ((n << 1) ^ (n >> 63)) as u64

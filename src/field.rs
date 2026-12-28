@@ -7,6 +7,7 @@ pub struct Field<'a> {
 }
 
 impl<'a> From<Field<'a>> for ParseValue<'a> {
+    #[inline]
     fn from(m: Field<'a>) -> Self {
         m.value
     }

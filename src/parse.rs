@@ -21,6 +21,7 @@ const EMPTY: &[u8] = &[];
 impl<'a> Deref for ParseValue<'a> {
     type Target = &'a [u8];
 
+    #[inline]
     fn deref(&self) -> &Self::Target {
         match self {
             ParseValue::LengthDelimited(data) => data,
@@ -30,12 +31,14 @@ impl<'a> Deref for ParseValue<'a> {
 }
 
 impl<'a> From<ParseValue<'a>> for &'a [u8] {
+    #[inline]
     fn from(input: ParseValue<'a>) -> Self {
         input.get_data()
     }
 }
 
 impl<'a> From<ParseValue<'a>> for u32 {
+    #[inline]
     fn from(value: ParseValue<'a>) -> u32 {
         match value {
             ParseValue::Value32(value32) => From::from(value32),
@@ -47,6 +50,7 @@ impl<'a> From<ParseValue<'a>> for u32 {
 }
 
 impl<'a> From<ParseValue<'a>> for i32 {
+    #[inline]
     fn from(value: ParseValue<'a>) -> i32 {
         match value {
             ParseValue::Value32(value32) => From::from(value32),
@@ -58,6 +62,7 @@ impl<'a> From<ParseValue<'a>> for i32 {
 }
 
 impl<'a> From<ParseValue<'a>> for u64 {
+    #[inline]
     fn from(value: ParseValue<'a>) -> u64 {
         match value {
             ParseValue::Value32(value32) => From::from(value32),
@@ -69,6 +74,7 @@ impl<'a> From<ParseValue<'a>> for u64 {
 }
 
 impl<'a> From<ParseValue<'a>> for i64 {
+    #[inline]
     fn from(value: ParseValue<'a>) -> i64 {
         match value {
             ParseValue::Value32(value32) => From::from(value32),
@@ -81,20 +87,24 @@ impl<'a> From<ParseValue<'a>> for i64 {
 
 impl<'a> ParseValue<'a> {
     /// The buffer of a length-delimited value, or an empty one for any other value.
+    #[inline]
     pub fn get_data(self) -> &'a [u8] {
         match self {
             ParseValue::LengthDelimited(data) => data,
             _ => EMPTY,
         }
     }
+    #[inline]
     pub fn packed_varints<T>(self) -> PackedIter<'a, PackedVarint, T> {
         From::from(self)
     }
 
+    #[inline]
     pub fn packed_value32s<T>(self) -> PackedIter<'a, PackedValue32, T> {
         From::from(self)
     }
 
+    #[inline]
     pub fn packed_value64s<T>(self) -> PackedIter<'a, PackedValue64, T> {
         From::from(self)
     }
@@ -110,6 +120,7 @@ pub enum ParseError {
 
 pub type ParseResult<A> = Result<A, ParseError>;
 
+#[inline]
 pub fn parse_value32<'a>(data: &'a [u8]) -> ParseResult<(Value32<'a>, &'a [u8])> {
     if data.len() >= 4 {
         Ok((Value32 { data: &data[0..4] }, &data[4..]))
@@ -118,10 +129,12 @@ pub fn parse_value32<'a>(data: &'a [u8]) -> ParseResult<(Value32<'a>, &'a [u8])>
     }
 }
 
+#[inline]
 fn parse_value32_value<'a>(data: &'a [u8]) -> ParseResult<(ParseValue<'a>, &'a [u8])> {
     parse_value32(data).map(|(value32, rest)| (ParseValue::Value32(value32), rest))
 }
 
+#[inline]
 pub fn parse_value64<'a>(data: &'a [u8]) -> ParseResult<(Value64<'a>, &'a [u8])> {
     if data.len() >= 8 {
         Ok((Value64 { data: &data[0..8] }, &data[8..]))
@@ -130,6 +143,7 @@ pub fn parse_value64<'a>(data: &'a [u8]) -> ParseResult<(Value64<'a>, &'a [u8])>
     }
 }
 
+#[inline]
 fn parse_value64_value<'a>(data: &'a [u8]) -> ParseResult<(ParseValue<'a>, &'a [u8])> {
     parse_value64(data).map(|(value64, rest)| (ParseValue::Value64(value64), rest))
 }
